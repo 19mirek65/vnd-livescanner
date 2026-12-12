@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VND – Liveskanner</title>
+<style>
+:root{--orange:#e87524;--ink:#23313a;--muted:#66757d}
+*{box-sizing:border-box}
+body{margin:0;padding:18px;font-family:Arial,sans-serif;background:#f4f6f7;color:var(--ink)}
+main{max-width:560px;margin:0 auto;background:white;border-radius:14px;padding:18px;box-shadow:0 2px 8px #1c303a12}
+h1{font-size:21px;margin:0 0 8px}
+p{font-size:14px;line-height:1.5;color:var(--muted)}
+video{width:100%;background:#111;border-radius:10px;min-height:220px;object-fit:cover}
+button{width:100%;min-height:48px;margin-top:12px;border:0;border-radius:9px;background:var(--orange);color:white;font-size:16px;font-weight:bold}
+#status{padding:12px;background:#f4f6f7;border-radius:8px;white-space:pre-line}
+</style>
+</head>
+<body>
+<main>
+<h1>VND – Liveskanner</h1>
+<p>Rikta kameran mot EAN/GTIN-streckkoden. När koden känns igen skickas den tillbaka till VND Inventering.</p>
+<video id="video" playsinline muted autoplay></video>
+<div id="status">Startar kameran…</div>
+<button id="stop" type="button">Stäng skannern</button>
+</main>
+<script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script>
+(async function(){
+  const status=document.getElementById('status');
+  const video=document.getElementById('video');
+  const token=new URLSearchParams(location.search).get('token')||'';
+  let reader=null, controls=null;
+  function finish(code){
+    if(controls) controls.stop();
+    if(reader) reader.reset();
+    status.textContent='Streckkod läst: '+code+'. Skickar tillbaka till VND…';
+    if(window.opener && !window.opener.closed){
+      window.opener.postMessage({type:'VND_BARCODE_RESULT',token,code},'*');
+      setTimeout(()=>window.close(),500);
+    } else {
+      status.textContent='Koden är '+code+'. VND-fönstret hittades inte. Gå tillbaka och skriv in koden manuellt.';
+    }
+  }
+  document.getElementById('stop').onclick=()=>{if(controls)controls.stop();if(reader)reader.reset();status.textContent='Skannern stängd.';};
+  if(!token){status.textContent='Säkerhetsnyckel saknas. Öppna skannern från VND Inventering.';return;}
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){status.textContent='Den här webbläsaren stöder inte kameraåtkomst. Öppna sidan direkt i uppdaterad Chrome via HTTPS.';return;}
+  if(!window.ZXing){status.textContent='Streckkodsbiblioteket kunde inte laddas. Kontrollera internetanslutningen.';return;}
+  try{
+    reader=new ZXing.BrowserMultiFormatReader();
+    status.textContent='Begär kameraåtkomst…';
+    controls=await reader.decodeFromVideoDevice(undefined,video,(result,error)=>{
+      if(result){
+        const code=String(result.getText()||'').replace(/\D/g,'');
+        if(/^(\d{8}|\d{12,14})$/.test(code)) finish(code);
+      }
+    });
+    status.textContent='Kameran är igång. Håll streckkoden stilla framför kameran.';
+  }catch(e){
+    status.textContent='Kameran kunde inte startas: '+(e.name||'')+' – '+(e.message||String(e))+
+      '\\nKontrollera att sidan är öppnad direkt i Chrome via HTTPS och att kameraåtkomst är tillåten.';
+  }
+})();
+</script>
+</body>
+</html>
